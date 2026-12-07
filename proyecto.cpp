@@ -1,5 +1,8 @@
+#include <allegro5/allegro.h>
+#include <allegro5/allegro_primitives.h>
+#include <allegro5/allegro_font.h>
+
 #include <iostream>
-using namespace std;
 #include <fstream>
 #include <vector>
 #include <queue>
@@ -8,18 +11,20 @@ using namespace std;
 #include <cstdlib>
 #include <ctime>
 #include <cstring>
-#include <limits>
+#include <string>
+#include <cstdio>
+#include <algorithm>
 
-// ============================================================================
-// CLASE TABLERO: Representa un estado 3x3 del 8-Puzzle y sus operaciones
-// ============================================================================
+using namespace std;
+
+//  Maneja la matriz 3x3 del juego y las reglas de movimiento
 class Tablero {
 private:
-    int matriz[3][3];
-    int filaCero;
-    int colCero;
+    int matriz[3][3] = {};
+    int filaCero = 2;
+    int colCero = 2;
 
-    // Método auxiliar para localizar dónde quedó el espacio vacío (0)
+    // Busca donde quedo el 0 (espacio vacio) y guarda su fila y columna
     void actualizarPosicionCero() {
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
@@ -32,9 +37,9 @@ private:
         }
     }
 
-    // Cuenta las inversiones en un arreglo linealizado (ignorando el 0)
+    // Cuenta cuantos pares de fichas estan desordenados (ignora el 0)
     int contarInversiones(const int datos[3][3]) const {
-        int lista[9];
+        int lista[9] = {};
         int cont = 0;
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
@@ -55,14 +60,15 @@ private:
     }
 
 public:
-    // Constructor por defecto: inicializa en estado meta estándar (1..8, 0)
+    // Constructor: llena el tablero en orden del 1 al 8 y pone el 0 al final
     Tablero() {
         int num = 1;
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 if (i == 2 && j == 2) {
                     this->matriz[i][j] = 0;
-                } else {
+                }
+                else {
                     this->matriz[i][j] = num++;
                 }
             }
@@ -71,7 +77,7 @@ public:
         this->colCero = 2;
     }
 
-    // Establece una matriz específica en el tablero
+    // Copia una matriz externa dentro del tablero y actualiza donde esta el 0
     void setMatriz(const int nuevaMatriz[3][3]) {
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
@@ -81,7 +87,7 @@ public:
         this->actualizarPosicionCero();
     }
 
-    // Copia la matriz actual hacia un arreglo externo
+    // Guarda el contenido actual de la matriz en otro arreglo 3x3
     void getMatriz(int destino[3][3]) const {
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
@@ -90,11 +96,10 @@ public:
         }
     }
 
-    // Genera un tablero aleatorio garantizando que sea resoluble hacia la meta
+    // Mezcla los numeros al azar hasta obtener un tablero que si tenga solucion
     void generarAleatorioResoluble(const Tablero& meta) {
-        int numeros[9] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+        int numeros[9] = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
         do {
-            // Mezcla Fisher-Yates
             for (int i = 8; i > 0; i--) {
                 int j = rand() % (i + 1);
                 int temp = numeros[i];
@@ -111,18 +116,19 @@ public:
         } while (!this->esResolubleHacia(meta) || this->esIgualA(meta));
     }
 
-    // Verifica si este tablero puede alcanzar el tablero meta (misma paridad de inversiones)
+    // Revisa si ambos tableros tienen la misma paridad de inversiones para saber si hay solucion
     bool esResolubleHacia(const Tablero& meta) const {
         int invInicio = this->contarInversiones(this->matriz);
         int invMeta = this->contarInversiones(meta.matriz);
         return (invInicio % 2) == (invMeta % 2);
     }
 
-    // Desliza la ficha indicada (1-8) hacia el espacio vacío si es adyacente
+    // Mueve una ficha (1 al 8) al espacio vacio solo si esta pegada a el
     bool moverFicha(int ficha) {
         if (ficha < 1 || ficha > 8) return false;
 
-        int filaFicha = -1, colFicha = -1;
+        int filaFicha = -1;
+        int colFicha = -1;
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 if (this->matriz[i][j] == ficha) {
@@ -132,7 +138,8 @@ public:
             }
         }
 
-        // Verificar adyacencia ortogonal (Distancia Manhattan == 1 respecto al 0)
+        if (filaFicha == -1 || colFicha == -1) return false;
+
         int dist = abs(filaFicha - this->filaCero) + abs(colFicha - this->colCero);
         if (dist == 1) {
             this->matriz[this->filaCero][this->colCero] = ficha;
@@ -144,14 +151,13 @@ public:
         return false;
     }
 
-    // Calcula la heurística h(n) mediante Distancia de Manhattan respecto a un estado meta
+    // Calcula la distancia Manhattan total de todas las fichas respecto al tablero meta
     int calcularManhattan(const Tablero& meta) const {
         int distanciaTotal = 0;
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 int valor = this->matriz[i][j];
                 if (valor != 0) {
-                    // Buscar posición objetivo en la matriz meta
                     for (int mi = 0; mi < 3; mi++) {
                         for (int mj = 0; mj < 3; mj++) {
                             if (meta.matriz[mi][mj] == valor) {
@@ -165,7 +171,7 @@ public:
         return distanciaTotal;
     }
 
-    // Compara si dos tableros son idénticos
+    // Compara casilla por casilla si dos tableros son iguales
     bool esIgualA(const Tablero& otro) const {
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
@@ -175,7 +181,7 @@ public:
         return true;
     }
 
-    // Genera una firma numérica única de 9 dígitos para evitar estados repetidos en A*
+    // Convierte el tablero en un numero entero de 9 digitos para identificar estados repetidos
     long long obtenerFirma() const {
         long long firma = 0;
         for (int i = 0; i < 3; i++) {
@@ -186,54 +192,42 @@ public:
         return firma;
     }
 
-    // Muestra el tablero formateado en consola
-    void imprimir() const {
-        cout << "\n  +---+---+---+\n";
-        for (int i = 0; i < 3; i++) {
-            cout << "  |";
-            for (int j = 0; j < 3; j++) {
-                if (this->matriz[i][j] == 0) {
-                    cout << "   |";
-                } else {
-                    cout << " " << this->matriz[i][j] << " |";
-                }
-            }
-            cout << "\n  +---+---+---+\n";
-        }
-    }
-
+    // Devuelve la fila del espacio vacio
     int getFilaCero() const { return this->filaCero; }
+
+    // Devuelve la columna del espacio vacio
     int getColCero() const { return this->colCero; }
+
+    // Devuelve el numero guardado en una posicion (f, c)
     int getValorEn(int f, int c) const { return this->matriz[f][c]; }
 };
 
-// ============================================================================
-// ESTRUCTURAS Y CLASE PARA EL ALGORITMO A* (A-Star)
-// ============================================================================
+// Guarda cada estado del tablero dentro del arbol de busqueda
 struct NodoAStar {
     Tablero estado;
-    int g;                  // Costo real (profundidad / movimientos realizados)
-    int h;                  // Heurística (Distancia Manhattan)
-    int f;                  // f(n) = g(n) + h(n)
-    int fichaMovida;        // Ficha que se deslizó para llegar a este nodo
-    int primerMovimiento;   // Raíz del árbol (qué ficha mover desde el inicio)
-    vector<Tablero> camino; // Traza de tableros desde el inicio hasta este nodo
+    int g = 0;                  // Movimientos realizados hasta este nodo
+    int h = 0;                  // Distancia Manhattan estimada a la meta
+    int f = 0;                  // Costo total f = g + h
+    int fichaMovida = -1;
+    int primerMovimiento = -1;  // Primera ficha movida desde el inicio (para sugerencias)
+    vector<Tablero> camino;     // Lista de tableros desde el inicio hasta este estado
 
-    // Operador para que priority_queue ordene de menor a mayor f(n)
+    // Permite que la cola de prioridad ordene primero los nodos con menor f
     bool operator>(const NodoAStar& otro) const {
         if (this->f == otro.f) {
-            return this->h > otro.h; // Desempate por menor heurística
+            return this->h > otro.h;
         }
         return this->f > otro.f;
     }
 };
 
+// Encuentra el camino mas corto usando A* y Manhattan
 class SolucionadorAStar {
 public:
-    // Ejecuta A*. Si limiteProfundidad > 0, acota el árbol (ideal para sugerencias rápidas)
+    // Busca la ruta optima desde inicio hasta meta y devuelve la primera ficha a mover
     static bool resolver(const Tablero& inicio, const Tablero& meta,
-                         vector<Tablero>& caminoSolucion, int& fichaSugerida,
-                         int limiteProfundidad = -1) {
+        vector<Tablero>& caminoSolucion, int& fichaSugerida,
+        int limiteProfundidad = -1) {
         if (!inicio.esResolubleHacia(meta)) {
             return false;
         }
@@ -251,23 +245,19 @@ public:
         raiz.camino.push_back(inicio);
 
         abiertos.push(raiz);
-
-        // Para búsqueda acotada (sugerencia), guardamos el mejor nodo alcanzado
         NodoAStar mejorNodoAcotado = raiz;
 
-        int dFila[4] = {-1, 1, 0, 0};
-        int dCol[4] = {0, 0, -1, 1};
+        int dFila[4] = { -1, 1, 0, 0 };
+        int dCol[4] = { 0, 0, -1, 1 };
 
         while (!abiertos.empty()) {
             NodoAStar actual = abiertos.top();
             abiertos.pop();
 
-            // Actualizar mejor nodo cercano en caso de usar límite de altura
             if (actual.h < mejorNodoAcotado.h && actual.g > 0) {
                 mejorNodoAcotado = actual;
             }
 
-            // Si llegamos a la meta
             if (actual.estado.esIgualA(meta)) {
                 caminoSolucion = actual.camino;
                 fichaSugerida = actual.primerMovimiento;
@@ -280,7 +270,6 @@ public:
             }
             cerrados.insert(firmaActual);
 
-            // Control de altura del árbol si está activado
             if (limiteProfundidad != -1 && actual.g >= limiteProfundidad) {
                 continue;
             }
@@ -288,7 +277,6 @@ public:
             int f0 = actual.estado.getFilaCero();
             int c0 = actual.estado.getColCero();
 
-            // Expandir sucesores (4 direcciones posibles)
             for (int dir = 0; dir < 4; dir++) {
                 int nf = f0 + dFila[dir];
                 int nc = c0 + dCol[dir];
@@ -315,7 +303,6 @@ public:
             }
         }
 
-        // Si hubo límite de profundidad y no se llegó a la meta exacta, devolver la mejor raíz
         if (limiteProfundidad != -1 && mejorNodoAcotado.primerMovimiento != -1) {
             fichaSugerida = mejorNodoAcotado.primerMovimiento;
             caminoSolucion = mejorNodoAcotado.camino;
@@ -327,38 +314,65 @@ public:
 };
 
 // ============================================================================
-// PERSISTENCIA EN ARCHIVO BINARIO (.bin) PARA MÁXIMO 3 PARTIDAS GUARDADAS
+// ESTRUCTURAS Y CLASE PARA ARCHIVOS BINARIOS (Partidas y Puntajes)
 // ============================================================================
+
+// Datos que se guardan por cada partida en el archivo binario
 struct RegistroPartida {
-    bool activa;
-    char alias[30];
-    int tipoModo;       // 1 = Manual, 2 = Inteligente
-    int movimientos;
-    int matrizActual[3][3];
-    int matrizMeta[3][3];
+    bool activa = false;
+    char alias[30] = {};
+    int tipoModo = 1;       // 1 = Manual, 2 = Inteligente
+    int movimientos = 0;
+    int matrizActual[3][3] = {};
+    int matrizMeta[3][3] = {};
 };
 
+// Datos que se guardan por cada record en la tabla de puntajes
+struct RegistroPuntaje {
+    bool activo = false;
+    char alias[30] = {};
+    int movimientos = 0;
+    int puntos = 0;
+};
+
+// Clase encargada de leer y escribir partidas y puntajes en disco
 class GestorArchivos {
 private:
-    const char* nombreArchivo = "partidas.bin";
+    const char* nombreArchivoPartidas = "partidas.bin";
+    const char* nombreArchivoPuntajes = "puntajes.bin";
     RegistroPartida ranuras[3];
+    RegistroPuntaje topPuntajes[5];
 
+    // Pone las 3 ranuras de partidas como vacias por defecto
     void inicializarVacio() {
         for (int i = 0; i < 3; i++) {
             this->ranuras[i].activa = false;
-            strcpy(this->ranuras[i].alias, "Vacia");
+            snprintf(this->ranuras[i].alias, sizeof(this->ranuras[i].alias), "Vacia");
             this->ranuras[i].tipoModo = 1;
             this->ranuras[i].movimientos = 0;
         }
     }
 
-public:
-    GestorArchivos() {
-        this->cargarDesdeArchivo();
+    // Pone los 5 lugares del ranking de puntajes como vacios
+    void inicializarPuntajesVacios() {
+        for (int i = 0; i < 5; i++) {
+            this->topPuntajes[i].activo = false;
+            snprintf(this->topPuntajes[i].alias, sizeof(this->topPuntajes[i].alias), "---");
+            this->topPuntajes[i].movimientos = 0;
+            this->topPuntajes[i].puntos = 0;
+        }
     }
 
+public:
+    // Constructor: carga automaticamente las partidas y puntajes guardados
+    GestorArchivos() {
+        this->cargarDesdeArchivo();
+        this->cargarPuntajes();
+    }
+
+    // Lee las 3 ranuras desde partidas.bin (si no existe, crea el archivo)
     void cargarDesdeArchivo() {
-        ifstream archivo(this->nombreArchivo, ios::binary);
+        ifstream archivo(this->nombreArchivoPartidas, ios::binary);
         if (!archivo.is_open()) {
             this->inicializarVacio();
             this->guardarEnArchivo();
@@ -366,46 +380,85 @@ public:
         }
         archivo.read(reinterpret_cast<char*>(this->ranuras), sizeof(this->ranuras));
         archivo.close();
+        for (int i = 0; i < 3; i++) this->ranuras[i].alias[29] = '\0';
     }
 
+    // Escribe el arreglo de 3 ranuras en partidas.bin
     void guardarEnArchivo() {
-        ofstream archivo(this->nombreArchivo, ios::binary | ios::trunc);
+        ofstream archivo(this->nombreArchivoPartidas, ios::binary | ios::trunc);
         if (archivo.is_open()) {
             archivo.write(reinterpret_cast<const char*>(this->ranuras), sizeof(this->ranuras));
             archivo.close();
         }
     }
 
-    int buscarRanuraLibre() const {
-        for (int i = 0; i < 3; i++) {
-            if (!this->ranuras[i].activa) return i;
+    // Lee los 5 mejores puntajes desde puntajes.bin
+    void cargarPuntajes() {
+        ifstream archivo(this->nombreArchivoPuntajes, ios::binary);
+        if (!archivo.is_open()) {
+            this->inicializarPuntajesVacios();
+            this->guardarPuntajes();
+            return;
         }
-        return -1; // Todas las ranuras ocupadas
+        archivo.read(reinterpret_cast<char*>(this->topPuntajes), sizeof(this->topPuntajes));
+        archivo.close();
+        for (int i = 0; i < 5; i++) this->topPuntajes[i].alias[29] = '\0';
     }
 
-    void mostrarRanuras() const {
-        cout << "\n=== RANURAS DE PARTIDAS GUARDADAS (MAX. 3) ===\n";
-        for (int i = 0; i < 3; i++) {
-            cout << "[" << (i + 1) << "] ";
-            if (this->ranuras[i].activa) {
-                cout << "Jugador: " << this->ranuras[i].alias
-                     << " | Modo: " << (this->ranuras[i].tipoModo == 1 ? "Manual" : "Inteligente")
-                     << " | Movimientos: " << this->ranuras[i].movimientos << "\n";
-            } else {
-                cout << "<ESPACIO DISPONIBLE>\n";
+    // Guarda el arreglo de puntajes en puntajes.bin
+    void guardarPuntajes() {
+        ofstream archivo(this->nombreArchivoPuntajes, ios::binary | ios::trunc);
+        if (archivo.is_open()) {
+            archivo.write(reinterpret_cast<const char*>(this->topPuntajes), sizeof(this->topPuntajes));
+            archivo.close();
+        }
+    }
+
+    // Calcula puntos segun movimientos y los inserta ordenados de mayor a menor en el Top 5
+    void registrarPuntaje(const string& alias, int movs) {
+        int puntosCalc = max(100, 1000 - movs * 15);
+        RegistroPuntaje nuevo;
+        nuevo.activo = true;
+        snprintf(nuevo.alias, sizeof(nuevo.alias), "%s", alias.c_str());
+        nuevo.movimientos = movs;
+        nuevo.puntos = puntosCalc;
+
+        for (int i = 0; i < 5; i++) {
+            if (!this->topPuntajes[i].activo || nuevo.puntos > this->topPuntajes[i].puntos) {
+                for (int j = 4; j > i; j--) {
+                    this->topPuntajes[j] = this->topPuntajes[j - 1];
+                }
+                this->topPuntajes[i] = nuevo;
+                this->guardarPuntajes();
+                break;
             }
         }
     }
 
+    // Devuelve el registro de puntaje en la posicion indicada (0 a 4)
+    RegistroPuntaje obtenerPuntaje(int indice) const {
+        return this->topPuntajes[indice];
+    }
+
+    // Busca una ranura desocupada (0 a 2) o regresa -1 si todas estan llenas
+    int buscarRanuraLibre() const {
+        for (int i = 0; i < 3; i++) {
+            if (!this->ranuras[i].activa) return i;
+        }
+        return -1;
+    }
+
+    // Borra los datos de una ranura y actualiza el archivo binario
     void eliminarRanura(int indice) {
         if (indice >= 0 && indice < 3) {
             this->ranuras[indice].activa = false;
-            strcpy(this->ranuras[indice].alias, "Vacia");
+            snprintf(this->ranuras[indice].alias, sizeof(this->ranuras[indice].alias), "Vacia");
             this->ranuras[indice].movimientos = 0;
             this->guardarEnArchivo();
         }
     }
 
+    // Guarda una partida en la ranura elegida
     void guardarPartidaEnRanura(int indice, const RegistroPartida& datos) {
         if (indice >= 0 && indice < 3) {
             this->ranuras[indice] = datos;
@@ -414,383 +467,744 @@ public:
         }
     }
 
+    // Devuelve la informacion almacenada en una ranura
     RegistroPartida obtenerRanura(int indice) const {
         return this->ranuras[indice];
     }
 };
 
-// ============================================================================
-// JERARQUÍA DE MODOS DE JUEGO (Abstracción, Herencia y Polimorfismo)
-// ============================================================================
-class ModoJuego {
-protected:
+// Elementos y funciones auxiliares para Allegro 5
+const int ANCHO_PANTALLA = 800;
+const int ALTO_PANTALLA = 600;
+
+// Estados posibles de la ventana del juego
+enum Pantalla {
+    MENU_PRINCIPAL,
+    SUBMENU_JUGAR,
+    CARGAR_PARTIDA,
+    BORRAR_RANURA,
+    NUEVA_PARTIDA_CONFIG,
+    JUEGO_MANUAL,
+    CONFIG_INTELIGENTE,
+    JUEGO_INTELIGENTE,
+    PUNTAJES
+};
+
+// Estructura para representar un boton rectangular con su texto y colores
+struct Boton {
+    Boton(float x_ = 0.0f, float y_ = 0.0f, float w_ = 0.0f, float h_ = 0.0f, const string& t_ = "",
+        ALLEGRO_COLOR cf = { 0.0f, 0.0f, 0.0f, 1.0f }, ALLEGRO_COLOR ct = { 1.0f, 1.0f, 1.0f, 1.0f })
+        : x(x_), y(y_), w(w_), h(h_), texto(t_), colorFondo(cf), colorTexto(ct) {
+    }
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 0.0f;
+    float h = 0.0f;
+    string texto = "";
+    ALLEGRO_COLOR colorFondo = { 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR colorTexto = { 1.0f, 1.0f, 1.0f, 1.0f };
+};
+
+// Verifica si las coordenadas (px, py) estan dentro de un rectangulo
+static bool puntoEnRectangulo(float px, float py, float x, float y, float w, float h) {
+    return (px >= x && px <= x + w && py >= y && py <= y + h);
+}
+
+// Verifica si se hizo clic dentro de un boton
+static bool clicEnBoton(float mx, float my, const Boton& b) {
+    return puntoEnRectangulo(mx, my, b.x, b.y, b.w, b.h);
+}
+
+// Escala la fuente integrada de Allegro y ajusta el tamano si el texto es muy ancho
+static void dibujarTextoEscalado(ALLEGRO_FONT* font, ALLEGRO_COLOR color, float x, float y, float escala, int flags, const string& texto) {
+    float anchoBase = static_cast<float>(al_get_text_width(font, texto.c_str()));
+    float anchoMaximo = 760.0f;
+    if (anchoBase * escala > anchoMaximo && anchoBase > 0.0f) {
+        escala = anchoMaximo / anchoBase;
+    }
+
+    ALLEGRO_TRANSFORM trans, prev;
+    al_copy_transform(&prev, al_get_current_transform());
+    al_identity_transform(&trans);
+    al_scale_transform(&trans, escala, escala);
+    al_use_transform(&trans);
+    al_draw_text(font, color, x / escala, y / escala, flags, texto.c_str());
+    al_use_transform(&prev);
+}
+
+// Dibuja un boton con su relleno, borde y texto centrado ajustado al ancho
+static void dibujarBoton(ALLEGRO_FONT* font, const Boton& b, ALLEGRO_COLOR colorBorde) {
+    al_draw_filled_rectangle(b.x, b.y, b.x + b.w, b.y + b.h, b.colorFondo);
+    al_draw_rectangle(b.x, b.y, b.x + b.w, b.y + b.h, colorBorde, 2.0f);
+
+    float escala = 2.0f;
+    float anchoTextoBase = static_cast<float>(al_get_text_width(font, b.texto.c_str()));
+    float margenInterno = 12.0f;
+
+    if (anchoTextoBase * escala > b.w - margenInterno) {
+        escala = (b.w - margenInterno) / anchoTextoBase;
+    }
+
+    float altoTexto = 8.0f * escala;
+    dibujarTextoEscalado(font, b.colorTexto, b.x + b.w / 2.0f, b.y + (b.h - altoTexto) / 2.0f, escala, ALLEGRO_ALIGN_CENTER, b.texto);
+}
+
+// Dibuja la cuadricula 3x3 de un tablero, resaltando una ficha si hay sugerencia
+static void dibujarTablero(ALLEGRO_FONT* font, const Tablero& tablero, float xInicio, float yInicio, float tamCelda,
+    ALLEGRO_COLOR cBorde, ALLEGRO_COLOR cHueco, ALLEGRO_COLOR cFicha,
+    ALLEGRO_COLOR cFichaSug, ALLEGRO_COLOR cTexto, ALLEGRO_COLOR cOscuro,
+    int fichaResaltada = -1) {
+    float margen = 4.0f;
+    float tamTotal = tamCelda * 3.0f + margen * 4.0f;
+
+    al_draw_filled_rectangle(xInicio, yInicio, xInicio + tamTotal, yInicio + tamTotal, cBorde);
+    al_draw_rectangle(xInicio, yInicio, xInicio + tamTotal, yInicio + tamTotal, cTexto, 2.0f);
+
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            int val = tablero.getValorEn(i, j);
+            float cx = xInicio + margen + j * (tamCelda + margen);
+            float cy = yInicio + margen + i * (tamCelda + margen);
+
+            if (val == 0) {
+                al_draw_filled_rectangle(cx, cy, cx + tamCelda, cy + tamCelda, cHueco);
+            }
+            else {
+                ALLEGRO_COLOR colorActual = (val == fichaResaltada) ? cFichaSug : cFicha;
+                ALLEGRO_COLOR colorNumero = (val == fichaResaltada) ? cOscuro : cTexto;
+
+                al_draw_filled_rectangle(cx, cy, cx + tamCelda, cy + tamCelda, colorActual);
+                al_draw_rectangle(cx, cy, cx + tamCelda, cy + tamCelda, cTexto, 1.5f);
+
+                float escala = (tamCelda >= 90.0f) ? 4.0f : 3.0f;
+                float altoTexto = 8.0f * escala;
+                dibujarTextoEscalado(font, colorNumero, cx + tamCelda / 2.0f, cy + (tamCelda - altoTexto) / 2.0f,
+                    escala, ALLEGRO_ALIGN_CENTER, to_string(val));
+            }
+        }
+    }
+}
+
+// Clase interfaz grafica: Controla la ventana, eventos y flujo del juego
+
+class InterfazGrafica {
+private:
+    ALLEGRO_DISPLAY* display = nullptr;
+    ALLEGRO_EVENT_QUEUE* colaEventos = nullptr;
+    ALLEGRO_FONT* fuente = nullptr;
+
+    ALLEGRO_COLOR cFondo{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cAviso{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cBorde{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cBoton{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cBotonHover{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cBotonOff{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cError{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cExito{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cFicha{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cFichaSug{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cHueco{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cOscuro{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cSeleccion{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cTenue{ 0.0f, 0.0f, 0.0f, 1.0f };
+    ALLEGRO_COLOR cTexto{ 0.0f, 0.0f, 0.0f, 1.0f };
+
+    GestorArchivos gestor;
+    Pantalla pantallaActual = MENU_PRINCIPAL;
+    bool ejecutando = true;
+    bool necesitaRedibujar = true;
+
     Tablero tableroActual;
     Tablero tableroMeta;
-    string aliasJugador;
-    int movimientos;
-    int indiceRanura;
-    GestorArchivos* gestor;
+    string aliasJugador = "Jugador1";
+    int movimientos = 0;
+    int indiceRanuraActual = 0;
+    int modoSeleccionado = 1;
+    int fichaSugerida = -1;
+    string mensajeEstado = "";
 
-public:
-    ModoJuego(GestorArchivos* gestor, int indiceRanura, string alias) {
-        this->gestor = gestor;
-        this->indiceRanura = indiceRanura;
-        this->aliasJugador = alias;
-        this->movimientos = 0;
+    int matrizEditInicial[3][3] = {};
+    int matrizEditMeta[3][3] = {};
+    int siguienteNumInicial = 1;
+    int siguienteNumMeta = 1;
+
+    vector<Tablero> caminoSolucion;
+    size_t pasoActualSolucion = 0;
+
+    // Define los colores RGB que se usaran en toda la interfaz
+    void inicializarPaleta() {
+        cFondo = al_map_rgb(24, 34, 45);
+        cAviso = al_map_rgb(241, 196, 15);
+        cBorde = al_map_rgb(44, 62, 80);
+        cBoton = al_map_rgb(41, 128, 185);
+        cBotonHover = al_map_rgb(52, 152, 219);
+        cBotonOff = al_map_rgb(85, 98, 112);
+        cError = al_map_rgb(192, 57, 43);
+        cExito = al_map_rgb(39, 174, 96);
+        cFicha = al_map_rgb(52, 152, 219);
+        cFichaSug = al_map_rgb(241, 196, 15);
+        cHueco = al_map_rgb(30, 42, 54);
+        cOscuro = al_map_rgb(20, 20, 20);
+        cSeleccion = al_map_rgb(39, 174, 96);
+        cTenue = al_map_rgb(189, 195, 199);
+        cTexto = al_map_rgb(255, 255, 255);
     }
 
-    virtual ~ModoJuego() {}
+    // Limpia las matrices de configuracion del modo inteligente poniendolas en 0
+    void reiniciarMatricesEditor() {
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                matrizEditInicial[i][j] = 0;
+                matrizEditMeta[i][j] = 0;
+            }
+        }
+        siguienteNumInicial = 1;
+        siguienteNumMeta = 1;
+    }
 
-    // Método virtual puro para polimorfismo
-    virtual void iniciar() = 0;
+    // Revisa que una matriz tenga los numeros del 0 al 8 completos y sin repetir
+    bool validarMatrizCompleta(const int m[3][3]) const {
+        bool vistos[9] = { false };
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                int v = m[i][j];
+                if (v < 0 || v > 8 || vistos[v]) return false;
+                vistos[v] = true;
+            }
+        }
+        return true;
+    }
 
-    void guardarProgreso(int tipoModo) {
+    // Guarda el estado actual de la partida en la ranura activa del archivo binario
+    void guardarProgresoActual() {
         RegistroPartida reg;
         reg.activa = true;
-        strncpy(reg.alias, this->aliasJugador.c_str(), 29);
-        reg.alias[29] = '\0';
-        reg.tipoModo = tipoModo;
-        reg.movimientos = this->movimientos;
-        this->tableroActual.getMatriz(reg.matrizActual);
-        this->tableroMeta.getMatriz(reg.matrizMeta);
-        this->gestor->guardarPartidaEnRanura(this->indiceRanura, reg);
-    }
-};
-
-// ----------------------------------------------------------------------------
-// MODO MANUAL
-// ----------------------------------------------------------------------------
-class ModoManual : public ModoJuego {
-public:
-    // Constructor para partida nueva
-    ModoManual(GestorArchivos* gestor, int indiceRanura, string alias)
-        : ModoJuego(gestor, indiceRanura, alias) {
-        this->tableroActual.generarAleatorioResoluble(this->tableroMeta);
-        this->guardarProgreso(1);
+        snprintf(reg.alias, sizeof(reg.alias), "%s", aliasJugador.c_str());
+        reg.tipoModo = modoSeleccionado;
+        reg.movimientos = movimientos;
+        tableroActual.getMatriz(reg.matrizActual);
+        tableroMeta.getMatriz(reg.matrizMeta);
+        gestor.guardarPartidaEnRanura(indiceRanuraActual, reg);
     }
 
-    // Constructor para partida cargada
-    ModoManual(GestorArchivos* gestor, int indiceRanura, const RegistroPartida& reg)
-        : ModoJuego(gestor, indiceRanura, reg.alias) {
-        this->movimientos = reg.movimientos;
-        this->tableroActual.setMatriz(reg.matrizActual);
-        this->tableroMeta.setMatriz(reg.matrizMeta);
-    }
+    // Ejecuta el algoritmo A* para resolver el tablero y prepara los pasos en pantalla
+    void ejecutarSolucionInteligente() {
+        mensajeEstado = "";
+        caminoSolucion.clear();
+        pasoActualSolucion = 0;
 
-    void iniciar() override {
-        int opcion = 0;
-        while (true) {
-            cout << "\n----------------------------------------\n";
-            cout << "MODO MANUAL | Jugador: " << this->aliasJugador
-                 << " | Movimientos: " << this->movimientos << "\n";
-            this->tableroActual.imprimir();
-
-            if (this->tableroActual.esIgualA(this->tableroMeta)) {
-                cout << "\n*** FELICIDADES " << this->aliasJugador
-                     << ", HAS GANADO EN " << this->movimientos << " MOVIMIENTOS! ***\n";
-                this->gestor->eliminarRanura(this->indiceRanura);
-                break;
-            }
-
-            cout << "\nOpciones:\n";
-            cout << "1. Mover una pieza (1-8)\n";
-            cout << "2. Sugerir movimiento (Algoritmo A*)\n";
-            cout << "3. Generar nuevo tablero aleatorio\n";
-            cout << "4. Guardar y salir al menu principal\n";
-            cout << "Seleccione una opcion: ";
-
-            if (!(cin >> opcion)) {
-                cin.clear();
-                cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                cout << "Entrada invalida. Intente de nuevo.\n";
-                continue;
-            }
-
-            if (opcion == 1) {
-                int ficha;
-                cout << "Ingrese el numero de la pieza a deslizar (1-8): ";
-                if (!(cin >> ficha)) {
-                    cin.clear();
-                    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                    cout << "Numero invalido.\n";
-                    continue;
-                }
-                if (this->tableroActual.moverFicha(ficha)) {
-                    this->movimientos++;
-                    this->guardarProgreso(1);
-                } else {
-                    cout << "Movimiento no permitido: la pieza no es adyacente al espacio vacio.\n";
-                }
-            } else if (opcion == 2) {
-                vector<Tablero> ruta;
-                int fichaSugerida = -1;
-                // Búsqueda A* acotada a profundidad 12 para respuesta inmediata
-                if (SolucionadorAStar::resolver(this->tableroActual, this->tableroMeta, ruta, fichaSugerida, 12)) {
-                    cout << "\n[SUGERENCIA A*]: Deberias mover la pieza [" << fichaSugerida << "] hacia el espacio libre.\n";
-                } else {
-                    cout << "\nNo se pudo calcular una sugerencia en este momento.\n";
-                }
-            } else if (opcion == 3) {
-                this->tableroActual.generarAleatorioResoluble(this->tableroMeta);
-                this->movimientos = 0;
-                this->guardarProgreso(1);
-                cout << "Nuevo tablero resoluble generado.\n";
-            } else if (opcion == 4) {
-                this->guardarProgreso(1);
-                cout << "Partida guardada correctamente en la ranura " << (this->indiceRanura + 1) << ".\n";
-                break;
-            } else {
-                cout << "Opcion fuera de rango.\n";
-            }
-        }
-    }
-};
-
-// ----------------------------------------------------------------------------
-// MODO INTELIGENTE
-// ----------------------------------------------------------------------------
-class ModoInteligente : public ModoJuego {
-private:
-    // Permite al usuario capturar una matriz 3x3 validando números únicos del 0 al 8
-    void capturarTableroUsuario(Tablero& destino, const string& titulo) {
-        int temp[3][3];
-        bool usados[9];
-
-        while (true) {
-            for (int k = 0; k < 9; k++) usados[k] = false;
-            bool valido = true;
-
-            cout << "\n--- Configuracion de " << titulo << " ---\n";
-            cout << "Ingrese los 9 numeros (0 al 8, donde 0 es el espacio vacio):\n";
-
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 3; j++) {
-                    cout << "Fila " << (i + 1) << ", Columna " << (j + 1) << ": ";
-                    if (!(cin >> temp[i][j]) || temp[i][j] < 0 || temp[i][j] > 8) {
-                        cin.clear();
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                        valido = false;
-                        break;
-                    }
-                    if (usados[temp[i][j]]) {
-                        valido = false;
-                    } else {
-                        usados[temp[i][j]] = true;
-                    }
-                }
-                if (!valido) break;
-            }
-
-            if (valido) {
-                destino.setMatriz(temp);
-                break;
-            } else {
-                cout << "Error: Debe ingresar todos los numeros del 0 al 8 sin repetir. Intente de nuevo.\n";
-            }
-        }
-    }
-
-public:
-    // Constructor para partida nueva
-    ModoInteligente(GestorArchivos* gestor, int indiceRanura, string alias)
-        : ModoJuego(gestor, indiceRanura, alias) {
-        this->capturarTableroUsuario(this->tableroActual, "TABLERO INICIAL");
-        this->capturarTableroUsuario(this->tableroMeta, "TABLERO META");
-        this->guardarProgreso(2);
-    }
-
-    // Constructor para partida cargada
-    ModoInteligente(GestorArchivos* gestor, int indiceRanura, const RegistroPartida& reg)
-        : ModoJuego(gestor, indiceRanura, reg.alias) {
-        this->movimientos = reg.movimientos;
-        this->tableroActual.setMatriz(reg.matrizActual);
-        this->tableroMeta.setMatriz(reg.matrizMeta);
-    }
-
-    void iniciar() override {
-        cout << "\n=== MODO INTELIGENTE (ALGORITMO A* + MANHATTAN) ===\n";
-        cout << "Estado Inicial:";
-        this->tableroActual.imprimir();
-        cout << "Estado Meta:";
-        this->tableroMeta.imprimir();
-
-        // 1. Verificar existencia de solución mediante paridad de inversiones
-        if (!this->tableroActual.esResolubleHacia(this->tableroMeta)) {
-            cout << "\n[RESULTADO]: NO EXISTE SOLUCION POSIBLE entre el tablero inicial y la meta indicada.\n";
-            cout << "(Las paridades de inversiones de ambos tableros no coinciden).\n";
-            this->gestor->eliminarRanura(this->indiceRanura);
+        if (!tableroActual.esResolubleHacia(tableroMeta)) {
+            mensajeEstado = "NO EXISTE SOLUCION POSIBLE (paridad de inversiones distinta).";
+            gestor.eliminarRanura(indiceRanuraActual);
+            pantallaActual = JUEGO_INTELIGENTE;
             return;
         }
 
-        cout << "\nCalculando ruta optima con A*...\n";
-        vector<Tablero> caminoSolucion;
         int primeraFicha = -1;
-
-        if (SolucionadorAStar::resolver(this->tableroActual, this->tableroMeta, caminoSolucion, primeraFicha, -1)) {
-            cout << "\nSolucion encontrada en " << (caminoSolucion.size() - 1) << " pasos optimos!\n";
-            cin.ignore(numeric_limits<streamsize>::max(), '\n');
-
-            for (size_t paso = 0; paso < caminoSolucion.size(); paso++) {
-                cout << "\nPaso " << paso << " de " << (caminoSolucion.size() - 1)
-                     << " | h(n) Manhattan = " << caminoSolucion[paso].calcularManhattan(this->tableroMeta);
-                caminoSolucion[paso].imprimir();
-
-                if (paso < caminoSolucion.size() - 1) {
-                    cout << "Presione ENTER para ver el siguiente paso...";
-                    cin.get();
-                }
-            }
-            cout << "\n*** META ALCANZADA EXITOSAMENTE ***\n";
-            this->gestor->eliminarRanura(this->indiceRanura);
-        } else {
-            cout << "\nNo se encontro una traza de solucion.\n";
+        if (SolucionadorAStar::resolver(tableroActual, tableroMeta, caminoSolucion, primeraFicha, -1)) {
+            mensajeEstado = "Solucion optima encontrada en " + to_string(caminoSolucion.size() - 1) + " pasos.";
+            gestor.eliminarRanura(indiceRanuraActual);
         }
+        else {
+            mensajeEstado = "No se pudo encontrar una ruta de solucion.";
+        }
+        pantallaActual = JUEGO_INTELIGENTE;
     }
-};
 
-// ============================================================================
-// CLASE CONTROLADORA DEL JUEGO Y MENÚS PRINCIPALES
-// ============================================================================
-class Juego8Puzzle {
-private:
-    GestorArchivos gestor;
+    // Dibuja en pantalla los botones, textos y tableros segun la pantalla actual
+    void dibujar() {
+        al_clear_to_color(cFondo);
 
-    void gestionarSubmenuJugar() {
-        int opcion = 0;
-        while (true) {
-            cout << "\n=== SUBMENU DE PARTIDAS ===\n";
-            cout << "1. Cargar partida guardada\n";
-            cout << "2. Generar nueva partida\n";
-            cout << "3. Volver al menu principal\n";
-            cout << "Seleccione una opcion: ";
+        if (pantallaActual == MENU_PRINCIPAL) {
+            dibujarTextoEscalado(fuente, cTexto, 400, 80, 4.0f, ALLEGRO_ALIGN_CENTER, "8 - P U Z Z L E");
 
-            if (!(cin >> opcion)) {
-                cin.clear();
-                cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                cout << "Entrada invalida.\n";
-                continue;
+            dibujarBoton(fuente, { 250, 200, 300, 50, "Jugar", cExito, cTexto }, cTenue);
+            dibujarBoton(fuente, { 250, 270, 300, 50, "Mejores Puntajes", cBoton, cTexto }, cTenue);
+            dibujarBoton(fuente, { 250, 340, 300, 50, "Salir", cError, cTexto }, cTenue);
+        }
+        else if (pantallaActual == SUBMENU_JUGAR) {
+            dibujarTextoEscalado(fuente, cTexto, 400, 90, 3.0f, ALLEGRO_ALIGN_CENTER, "SUBMENU DE PARTIDAS");
+
+            dibujarBoton(fuente, { 220, 210, 360, 55, "Cargar partida guardada", cBoton, cTexto }, cTenue);
+            dibujarBoton(fuente, { 220, 290, 360, 55, "Generar nueva partida", cExito, cTexto }, cTenue);
+            dibujarBoton(fuente, { 220, 370, 360, 55, "Volver al menu", cBotonOff, cTexto }, cTenue);
+
+            if (!mensajeEstado.empty()) {
+                dibujarTextoEscalado(fuente, cAviso, 400, 470, 1.6f, ALLEGRO_ALIGN_CENTER, mensajeEstado);
+            }
+        }
+        else if (pantallaActual == CARGAR_PARTIDA || pantallaActual == BORRAR_RANURA) {
+            string titulo = (pantallaActual == CARGAR_PARTIDA)
+                ? "SELECCIONE RANURA A CARGAR"
+                : "RANURAS LLENAS: ELIMINE UNA";
+            dibujarTextoEscalado(fuente, cTexto, 400, 70, 2.5f, ALLEGRO_ALIGN_CENTER, titulo);
+
+            for (int i = 0; i < 3; i++) {
+                RegistroPartida reg = gestor.obtenerRanura(i);
+                string etiqueta;
+                ALLEGRO_COLOR col = cBotonOff;
+
+                if (reg.activa) {
+                    string modoStr = (reg.tipoModo == 1) ? "Manual" : "Inteligente";
+                    etiqueta = "Ranura " + to_string(i + 1) + ": " + string(reg.alias) + " (" + modoStr + " | Mov: " + to_string(reg.movimientos) + ")";
+                    col = (pantallaActual == CARGAR_PARTIDA) ? cBoton : cError;
+                }
+                else {
+                    etiqueta = "Ranura " + to_string(i + 1) + ": <ESPACIO DISPONIBLE>";
+                }
+                dibujarBoton(fuente, { 120, 160.0f + i * 85.0f, 560, 60, etiqueta, col, cTexto }, cTenue);
             }
 
-            if (opcion == 1) {
-                this->gestor.mostrarRanuras();
-                cout << "Seleccione el numero de ranura a cargar (1-3) o 0 para cancelar: ";
-                int sel;
-                if (!(cin >> sel) || sel < 0 || sel > 3) {
-                    cin.clear();
-                    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                    cout << "Seleccion invalida.\n";
-                    continue;
+            dibujarBoton(fuente, { 275, 450, 250, 50, "Cancelar", cBotonOff, cTexto }, cTenue);
+            if (!mensajeEstado.empty()) {
+                dibujarTextoEscalado(fuente, cAviso, 400, 525, 1.6f, ALLEGRO_ALIGN_CENTER, mensajeEstado);
+            }
+        }
+        else if (pantallaActual == NUEVA_PARTIDA_CONFIG) {
+            dibujarTextoEscalado(fuente, cTexto, 400, 70, 2.8f, ALLEGRO_ALIGN_CENTER, "CONFIGURAR NUEVA PARTIDA");
+
+            dibujarTextoEscalado(fuente, cTenue, 400, 145, 1.8f, ALLEGRO_ALIGN_CENTER, "Escribe tu alias con el teclado:");
+            al_draw_filled_rectangle(220, 175, 580, 225, cBorde);
+            al_draw_rectangle(220, 175, 580, 225, cTexto, 2.0f);
+            dibujarTextoEscalado(fuente, cAviso, 400, 190, 2.2f, ALLEGRO_ALIGN_CENTER, aliasJugador + "_");
+
+            dibujarTextoEscalado(fuente, cTenue, 400, 260, 1.8f, ALLEGRO_ALIGN_CENTER, "Selecciona el modo de juego:");
+            ALLEGRO_COLOR colM1 = (modoSeleccionado == 1) ? cSeleccion : cBotonOff;
+            ALLEGRO_COLOR colM2 = (modoSeleccionado == 2) ? cSeleccion : cBotonOff;
+            dibujarBoton(fuente, { 160, 295, 220, 55, "Modo Manual", colM1, cTexto }, cTenue);
+            dibujarBoton(fuente, { 420, 295, 220, 55, "Inteligente A*", colM2, cTexto }, cTenue);
+
+            dibujarBoton(fuente, { 180, 410, 200, 55, "Iniciar", cBoton, cTexto }, cTenue);
+            dibujarBoton(fuente, { 420, 410, 200, 55, "Volver", cBotonOff, cTexto }, cTenue);
+        }
+        else if (pantallaActual == JUEGO_MANUAL) {
+            dibujarTextoEscalado(fuente, cTexto, 40, 25, 2.2f, ALLEGRO_ALIGN_LEFT,
+                "MODO MANUAL | Jugador: " + aliasJugador + " | Movimientos: " + to_string(movimientos));
+
+            dibujarTablero(fuente, tableroActual, 50, 100, 114, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, fichaSugerida);
+
+            dibujarTextoEscalado(fuente, cTenue, 595, 80, 1.6f, ALLEGRO_ALIGN_CENTER, "Tablero Meta:");
+            dibujarTablero(fuente, tableroMeta, 515, 105, 50, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+
+            dibujarBoton(fuente, { 470, 290, 250, 48, "Sugerir (A*)", cBoton, cTexto }, cTenue);
+            dibujarBoton(fuente, { 470, 352, 250, 48, "Nuevo Tablero", cBotonOff, cTexto }, cTenue);
+            dibujarBoton(fuente, { 470, 414, 250, 48, "Guardar y Salir", cExito, cTexto }, cTenue);
+
+            if (tableroActual.esIgualA(tableroMeta)) {
+                al_draw_filled_rectangle(50, 485, 750, 565, cExito);
+                dibujarTextoEscalado(fuente, cTexto, 400, 505, 2.0f, ALLEGRO_ALIGN_CENTER,
+                    "FELICIDADES " + aliasJugador + ", GANASTE EN " + to_string(movimientos) + " MOVIMIENTOS!");
+                dibujarTextoEscalado(fuente, cTexto, 400, 535, 1.5f, ALLEGRO_ALIGN_CENTER,
+                    "Presiona 'Guardar y Salir' para volver al menu.");
+            }
+            else if (!mensajeEstado.empty()) {
+                dibujarTextoEscalado(fuente, cAviso, 400, 510, 1.8f, ALLEGRO_ALIGN_CENTER, mensajeEstado);
+            }
+            else {
+                dibujarTextoEscalado(fuente, cTenue, 400, 510, 1.6f, ALLEGRO_ALIGN_CENTER,
+                    "Haz clic sobre una pieza adyacente al hueco para deslizarla.");
+            }
+        }
+        else if (pantallaActual == CONFIG_INTELIGENTE) {
+            dibujarTextoEscalado(fuente, cTexto, 400, 25, 2.3f, ALLEGRO_ALIGN_CENTER, "MODO INTELIGENTE: CONFIGURAR TABLEROS");
+            dibujarTextoEscalado(fuente, cTenue, 400, 48, 1.5f, ALLEGRO_ALIGN_CENTER, "Haz clic en una celda para poner el siguiente");
+            dibujarTextoEscalado(fuente, cTenue, 400, 64, 1.5f, ALLEGRO_ALIGN_CENTER, "numero (1 al 8). La celda sin numero es el hueco.");
+
+            Tablero tempIni, tempMeta;
+            tempIni.setMatriz(matrizEditInicial);
+            tempMeta.setMatriz(matrizEditMeta);
+
+            dibujarTextoEscalado(fuente, cTexto, 220, 95, 1.8f, ALLEGRO_ALIGN_CENTER, "TABLERO INICIAL");
+            dibujarTablero(fuente, tempIni, 85, 125, 85, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+            dibujarBoton(fuente, { 120, 410, 200, 40, "Limpiar Inicial", cBotonOff, cTexto }, cTenue);
+
+            dibujarTextoEscalado(fuente, cTexto, 580, 95, 1.8f, ALLEGRO_ALIGN_CENTER, "TABLERO META");
+            dibujarTablero(fuente, tempMeta, 445, 125, 85, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+            dibujarBoton(fuente, { 480, 410, 200, 40, "Limpiar Meta", cBotonOff, cTexto }, cTenue);
+
+            dibujarBoton(fuente, { 180, 485, 210, 50, "Resolver con A*", cExito, cTexto }, cTenue);
+            dibujarBoton(fuente, { 420, 485, 200, 50, "Cancelar", cError, cTexto }, cTenue);
+
+            if (!mensajeEstado.empty()) {
+                dibujarTextoEscalado(fuente, cError, 400, 555, 1.6f, ALLEGRO_ALIGN_CENTER, mensajeEstado);
+            }
+        }
+        else if (pantallaActual == JUEGO_INTELIGENTE) {
+            dibujarTextoEscalado(fuente, cTexto, 400, 25, 2.3f, ALLEGRO_ALIGN_CENTER, "MODO INTELIGENTE (ALGORITMO A* + MANHATTAN)");
+            dibujarTextoEscalado(fuente, cAviso, 400, 65, 1.7f, ALLEGRO_ALIGN_CENTER, mensajeEstado);
+
+            if (!caminoSolucion.empty()) {
+                Tablero& estadoPaso = caminoSolucion[pasoActualSolucion];
+                int hVal = estadoPaso.calcularManhattan(tableroMeta);
+
+                string infoPaso = "Paso " + to_string(pasoActualSolucion) + " de " + to_string(caminoSolucion.size() - 1)
+                    + "  |  Heuristica h(n) = " + to_string(hVal);
+                dibujarTextoEscalado(fuente, cTexto, 240, 105, 1.7f, ALLEGRO_ALIGN_CENTER, infoPaso);
+                dibujarTablero(fuente, estadoPaso, 85, 135, 100, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+
+                dibujarTextoEscalado(fuente, cTenue, 595, 105, 1.7f, ALLEGRO_ALIGN_CENTER, "Estado Meta:");
+                dibujarTablero(fuente, tableroMeta, 485, 135, 70, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+
+                dibujarBoton(fuente, { 465, 385, 120, 45, "< Anterior", cBoton, cTexto }, cTenue);
+                dibujarBoton(fuente, { 605, 385, 120, 45, "Siguiente >", cBoton, cTexto }, cTenue);
+            }
+            else {
+                dibujarTablero(fuente, tableroActual, 110, 140, 85, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+                dibujarTablero(fuente, tableroMeta, 430, 140, 85, cBorde, cHueco, cFicha, cFichaSug, cTexto, cOscuro, -1);
+            }
+
+            dibujarBoton(fuente, { 275, 500, 250, 50, "Volver al Menu", cBotonOff, cTexto }, cTenue);
+        }
+        else if (pantallaActual == PUNTAJES) {
+            dibujarTextoEscalado(fuente, cTexto, 400, 70, 3.0f, ALLEGRO_ALIGN_CENTER, "MEJORES PUNTAJES");
+
+            for (int i = 0; i < 5; i++) {
+                RegistroPuntaje rp = gestor.obtenerPuntaje(i);
+                string fila;
+                if (rp.activo) {
+                    fila = to_string(i + 1) + ". " + string(rp.alias) + "  -  " + to_string(rp.puntos) + " pts (" + to_string(rp.movimientos) + " movs)";
                 }
-                if (sel == 0) continue;
-
-                RegistroPartida reg = this->gestor.obtenerRanura(sel - 1);
-                if (!reg.activa) {
-                    cout << "Esa ranura esta vacia. Seleccione una partida existente.\n";
-                    continue;
+                else {
+                    fila = to_string(i + 1) + ". <SIN REGISTRO>";
                 }
+                al_draw_filled_rectangle(150, 150.0f + i * 55.0f, 650, 195.0f + i * 55.0f, cBorde);
+                dibujarTextoEscalado(fuente, rp.activo ? cAviso : cTenue, 400, 165.0f + i * 55.0f, 1.8f, ALLEGRO_ALIGN_CENTER, fila);
+            }
 
-                ModoJuego* partida = nullptr;
-                if (reg.tipoModo == 1) {
-                    partida = new ModoManual(&this->gestor, sel - 1, reg);
-                } else {
-                    partida = new ModoInteligente(&this->gestor, sel - 1, reg);
+            dibujarBoton(fuente, { 275, 460, 250, 55, "Volver", cBoton, cTexto }, cTenue);
+        }
+
+        al_flip_display();
+        necesitaRedibujar = false;
+    }
+
+    // Procesa los clics del raton dependiendo de la pantalla activa
+    void manejarClicRaton(float mx, float my) {
+        mensajeEstado = "";
+
+        if (pantallaActual == MENU_PRINCIPAL) {
+            if (clicEnBoton(mx, my, { 250, 200, 300, 50 })) {
+                pantallaActual = SUBMENU_JUGAR;
+            }
+            else if (clicEnBoton(mx, my, { 250, 270, 300, 50 })) {
+                pantallaActual = PUNTAJES;
+            }
+            else if (clicEnBoton(mx, my, { 250, 340, 300, 50 })) {
+                ejecutando = false;
+            }
+        }
+        else if (pantallaActual == SUBMENU_JUGAR) {
+            if (clicEnBoton(mx, my, { 220, 210, 360, 55 })) {
+                pantallaActual = CARGAR_PARTIDA;
+            }
+            else if (clicEnBoton(mx, my, { 220, 290, 360, 55 })) {
+                int libre = gestor.buscarRanuraLibre();
+                if (libre == -1) {
+                    pantallaActual = BORRAR_RANURA;
                 }
-                partida->iniciar();
-                delete partida;
+                else {
+                    indiceRanuraActual = libre;
+                    pantallaActual = NUEVA_PARTIDA_CONFIG;
+                }
+            }
+            else if (clicEnBoton(mx, my, { 220, 370, 360, 55 })) {
+                pantallaActual = MENU_PRINCIPAL;
+            }
+        }
+        else if (pantallaActual == CARGAR_PARTIDA || pantallaActual == BORRAR_RANURA) {
+            for (int i = 0; i < 3; i++) {
+                if (clicEnBoton(mx, my, { 120, 160.0f + i * 85.0f, 560, 60 })) {
+                    RegistroPartida reg = gestor.obtenerRanura(i);
+                    if (pantallaActual == CARGAR_PARTIDA) {
+                        if (!reg.activa) {
+                            mensajeEstado = "Esa ranura esta vacia.";
+                        }
+                        else {
+                            indiceRanuraActual = i;
+                            aliasJugador = reg.alias;
+                            movimientos = reg.movimientos;
+                            modoSeleccionado = reg.tipoModo;
+                            tableroActual.setMatriz(reg.matrizActual);
+                            tableroMeta.setMatriz(reg.matrizMeta);
+                            fichaSugerida = -1;
 
-            } else if (opcion == 2) {
-                int ranuraLibre = this->gestor.buscarRanuraLibre();
-
-                // Si las 3 ranuras están llenas, obligar a borrar una primero
-                if (ranuraLibre == -1) {
-                    cout << "\n[AVISO]: No hay espacios disponibles (maximo 3 partidas guardadas).\n";
-                    cout << "Debes borrar una partida antes de poder generar una nueva.\n";
-                    this->gestor.mostrarRanuras();
-                    cout << "Seleccione cual ranura desea borrar (1-3) o 0 para cancelar: ";
-                    int borrar;
-                    if (!(cin >> borrar) || borrar < 1 || borrar > 3) {
-                        cin.clear();
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                        cout << "Operacion cancelada.\n";
-                        continue;
+                            if (reg.tipoModo == 1) {
+                                pantallaActual = JUEGO_MANUAL;
+                            }
+                            else {
+                                ejecutarSolucionInteligente();
+                            }
+                        }
                     }
-                    this->gestor.eliminarRanura(borrar - 1);
-                    ranuraLibre = borrar - 1;
-                    cout << "Ranura " << borrar << " liberada.\n";
+                    else {
+                        gestor.eliminarRanura(i);
+                        indiceRanuraActual = i;
+                        pantallaActual = NUEVA_PARTIDA_CONFIG;
+                    }
+                    break;
+                }
+            }
+            if (clicEnBoton(mx, my, { 275, 450, 250, 50 })) {
+                pantallaActual = SUBMENU_JUGAR;
+            }
+        }
+        else if (pantallaActual == NUEVA_PARTIDA_CONFIG) {
+            if (clicEnBoton(mx, my, { 160, 295, 220, 55 })) {
+                modoSeleccionado = 1;
+            }
+            else if (clicEnBoton(mx, my, { 420, 295, 220, 55 })) {
+                modoSeleccionado = 2;
+            }
+            else if (clicEnBoton(mx, my, { 180, 410, 200, 55 })) {
+                if (aliasJugador.empty()) aliasJugador = "Jugador";
+                movimientos = 0;
+                fichaSugerida = -1;
+                tableroMeta = Tablero();
+
+                if (modoSeleccionado == 1) {
+                    tableroActual.generarAleatorioResoluble(tableroMeta);
+                    guardarProgresoActual();
+                    pantallaActual = JUEGO_MANUAL;
+                }
+                else {
+                    reiniciarMatricesEditor();
+                    pantallaActual = CONFIG_INTELIGENTE;
+                }
+            }
+            else if (clicEnBoton(mx, my, { 420, 410, 200, 55 })) {
+                pantallaActual = SUBMENU_JUGAR;
+            }
+        }
+        else if (pantallaActual == JUEGO_MANUAL) {
+            float x0 = 50.0f, y0 = 100.0f, tam = 114.0f, margen = 4.0f;
+            if (!tableroActual.esIgualA(tableroMeta)) {
+                int candF = -1;
+                int candC = -1;
+                for (int i = 0; i < 3; i++) {
+                    for (int j = 0; j < 3; j++) {
+                        float cx = x0 + margen + j * (tam + margen);
+                        float cy = y0 + margen + i * (tam + margen);
+                        if (puntoEnRectangulo(mx, my, cx, cy, tam, tam)) {
+                            candF = i;
+                            candC = j;
+                        }
+                    }
                 }
 
-                string alias;
-                cout << "Ingrese su alias de jugador: ";
-                cin >> alias;
-
-                int modoSel = 0;
-                cout << "\nSeleccione el modo de juego:\n";
-                cout << "1. Modo Manual\n";
-                cout << "2. Modo Inteligente (A*)\n";
-                cout << "Opcion: ";
-                if (!(cin >> modoSel) || (modoSel != 1 && modoSel != 2)) {
-                    cin.clear();
-                    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                    cout << "Modo invalido.\n";
-                    continue;
+                if (candF != -1 && candC != -1) {
+                    int ficha = tableroActual.getValorEn(candF, candC);
+                    if (ficha != 0 && tableroActual.moverFicha(ficha)) {
+                        movimientos++;
+                        fichaSugerida = -1;
+                        guardarProgresoActual();
+                        if (tableroActual.esIgualA(tableroMeta)) {
+                            gestor.registrarPuntaje(aliasJugador, movimientos);
+                            gestor.eliminarRanura(indiceRanuraActual);
+                        }
+                    }
+                    else if (ficha != 0) {
+                        mensajeEstado = "Movimiento no permitido: la pieza no es adyacente al espacio vacio.";
+                    }
                 }
+            }
 
-                ModoJuego* nuevaPartida = nullptr;
-                if (modoSel == 1) {
-                    nuevaPartida = new ModoManual(&this->gestor, ranuraLibre, alias);
-                } else {
-                    nuevaPartida = new ModoInteligente(&this->gestor, ranuraLibre, alias);
+            if (clicEnBoton(mx, my, { 470, 290, 250, 48 })) {
+                vector<Tablero> ruta;
+                int sug = -1;
+                if (SolucionadorAStar::resolver(tableroActual, tableroMeta, ruta, sug, -1)) {
+                    fichaSugerida = sug;
+                    mensajeEstado = "Sugerencia A*: Mueve la pieza marcada en amarillo (" + to_string(sug) + ").";
                 }
-                nuevaPartida->iniciar();
-                delete nuevaPartida;
+                else {
+                    mensajeEstado = "No se pudo calcular sugerencia.";
+                }
+            }
+            else if (clicEnBoton(mx, my, { 470, 352, 250, 48 })) {
+                tableroActual.generarAleatorioResoluble(tableroMeta);
+                movimientos = 0;
+                fichaSugerida = -1;
+                guardarProgresoActual();
+                mensajeEstado = "Nuevo tablero resoluble generado.";
+            }
+            else if (clicEnBoton(mx, my, { 470, 414, 250, 48 })) {
+                if (!tableroActual.esIgualA(tableroMeta)) {
+                    guardarProgresoActual();
+                }
+                pantallaActual = MENU_PRINCIPAL;
+            }
+        }
+        else if (pantallaActual == CONFIG_INTELIGENTE) {
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) {
+                    float cx = 85.0f + 4.0f + j * 89.0f;
+                    float cy = 125.0f + 4.0f + i * 89.0f;
+                    if (puntoEnRectangulo(mx, my, cx, cy, 85.0f, 85.0f)) {
+                        if (matrizEditInicial[i][j] == 0 && siguienteNumInicial <= 8) {
+                            matrizEditInicial[i][j] = siguienteNumInicial++;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) {
+                    float cx = 445.0f + 4.0f + j * 89.0f;
+                    float cy = 125.0f + 4.0f + i * 89.0f;
+                    if (puntoEnRectangulo(mx, my, cx, cy, 85.0f, 85.0f)) {
+                        if (matrizEditMeta[i][j] == 0 && siguienteNumMeta <= 8) {
+                            matrizEditMeta[i][j] = siguienteNumMeta++;
+                        }
+                    }
+                }
+            }
 
-            } else if (opcion == 3) {
-                break;
-            } else {
-                cout << "Opcion no valida.\n";
+            if (clicEnBoton(mx, my, { 120, 410, 200, 40 })) {
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++) matrizEditInicial[i][j] = 0;
+                siguienteNumInicial = 1;
+            }
+            else if (clicEnBoton(mx, my, { 480, 410, 200, 40 })) {
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++) matrizEditMeta[i][j] = 0;
+                siguienteNumMeta = 1;
+            }
+            else if (clicEnBoton(mx, my, { 180, 485, 210, 50 })) {
+                if (!validarMatrizCompleta(matrizEditInicial) || !validarMatrizCompleta(matrizEditMeta)) {
+                    mensajeEstado = "Error: Debes colocar los numeros del 1 al 8 en ambos tableros.";
+                }
+                else {
+                    tableroActual.setMatriz(matrizEditInicial);
+                    tableroMeta.setMatriz(matrizEditMeta);
+                    guardarProgresoActual();
+                    ejecutarSolucionInteligente();
+                }
+            }
+            else if (clicEnBoton(mx, my, { 420, 485, 200, 50 })) {
+                pantallaActual = SUBMENU_JUGAR;
+            }
+        }
+        else if (pantallaActual == JUEGO_INTELIGENTE) {
+            if (!caminoSolucion.empty()) {
+                if (clicEnBoton(mx, my, { 465, 385, 120, 45 })) {
+                    if (pasoActualSolucion > 0) pasoActualSolucion--;
+                }
+                else if (clicEnBoton(mx, my, { 605, 385, 120, 45 })) {
+                    if (pasoActualSolucion + 1 < caminoSolucion.size()) pasoActualSolucion++;
+                }
+            }
+            if (clicEnBoton(mx, my, { 275, 500, 250, 50 })) {
+                pantallaActual = MENU_PRINCIPAL;
+            }
+        }
+        else if (pantallaActual == PUNTAJES) {
+            if (clicEnBoton(mx, my, { 275, 460, 250, 55 })) {
+                pantallaActual = MENU_PRINCIPAL;
+            }
+        }
+
+        necesitaRedibujar = true;
+    }
+
+    // Procesa las teclas presionadas para escribir el alias o cambiar de paso con flechas
+    void manejarTeclado(const ALLEGRO_EVENT& ev) {
+        if (pantallaActual == NUEVA_PARTIDA_CONFIG) {
+            if (ev.keyboard.keycode == ALLEGRO_KEY_BACKSPACE) {
+                if (!aliasJugador.empty()) {
+                    aliasJugador.pop_back();
+                    necesitaRedibujar = true;
+                }
+            }
+            else if (ev.keyboard.unichar >= 32 && ev.keyboard.unichar <= 126) {
+                if (aliasJugador.size() < 20) {
+                    aliasJugador.push_back(static_cast<char>(ev.keyboard.unichar));
+                    necesitaRedibujar = true;
+                }
+            }
+        }
+        else if (pantallaActual == JUEGO_INTELIGENTE && !caminoSolucion.empty()) {
+            if (ev.keyboard.keycode == ALLEGRO_KEY_LEFT && pasoActualSolucion > 0) {
+                pasoActualSolucion--;
+                necesitaRedibujar = true;
+            }
+            else if (ev.keyboard.keycode == ALLEGRO_KEY_RIGHT && pasoActualSolucion + 1 < caminoSolucion.size()) {
+                pasoActualSolucion++;
+                necesitaRedibujar = true;
             }
         }
     }
 
 public:
-    void ejecutar() {
-        int opcion = 0;
-        while (true) {
-            cout << "\n========================================\n";
-            cout << "              8 - P U Z Z L E           \n";
-            cout << "========================================\n";
-            cout << "1. Jugar\n";
-            cout << "2. Creditos\n";
-            cout << "3. Salir\n";
-            cout << "Seleccione una opcion: ";
+    // Inicializa Allegro 5, los complementos, la ventana, el raton, el teclado y los eventos
+    bool inicializar() {
+        if (!al_init()) return false;
+        if (!al_init_primitives_addon()) return false;
+        al_init_font_addon();
 
-            if (!(cin >> opcion)) {
-                cin.clear();
-                cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                cout << "Por favor ingrese un numero valido.\n";
-                continue;
+        if (!al_install_mouse()) return false;
+        if (!al_install_keyboard()) return false;
+
+        display = al_create_display(ANCHO_PANTALLA, ALTO_PANTALLA);
+        if (!display) return false;
+        al_set_window_title(display, "8-Puzzle - Allegro 5");
+
+        fuente = al_create_builtin_font();
+        if (!fuente) return false;
+
+        colaEventos = al_create_event_queue();
+        if (!colaEventos) return false;
+
+        inicializarPaleta();
+
+        al_register_event_source(colaEventos, al_get_display_event_source(display));
+        al_register_event_source(colaEventos, al_get_mouse_event_source());
+        al_register_event_source(colaEventos, al_get_keyboard_event_source());
+
+        return true;
+    }
+
+    // Bucle principal del programa que espera eventos y actualiza la pantalla
+    void ejecutar() {
+        while (ejecutando) {
+            if (necesitaRedibujar && al_is_event_queue_empty(colaEventos)) {
+                dibujar();
             }
 
-            if (opcion == 1) {
-                this->gestionarSubmenuJugar();
-            } else if (opcion == 2) {
-                cout << "\n[Apartado de Creditos en construccion]\n";
-            } else if (opcion == 3) {
-                cout << "Saliendo del programa...\n";
-                break;
-            } else {
-                cout << "Opcion no valida.\n";
+            ALLEGRO_EVENT ev = {};
+            al_wait_for_event(colaEventos, &ev);
+
+            if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+                ejecutando = false;
+            }
+            else if (ev.type == ALLEGRO_EVENT_DISPLAY_EXPOSE) {
+                necesitaRedibujar = true;
+            }
+            else if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1) {
+                manejarClicRaton(static_cast<float>(ev.mouse.x), static_cast<float>(ev.mouse.y));
+            }
+            else if (ev.type == ALLEGRO_EVENT_KEY_CHAR) {
+                manejarTeclado(ev);
             }
         }
     }
+
+    // Libera la memoria de la fuente, la cola de eventos y la ventana al cerrar
+    void liberar() {
+        if (fuente) al_destroy_font(fuente);
+        if (colaEventos) al_destroy_event_queue(colaEventos);
+        if (display) al_destroy_display(display);
+    }
 };
 
-// ============================================================================
-// PUNTO DE ENTRADA
-// ============================================================================
+
 int main() {
     srand(static_cast<unsigned int>(time(nullptr)));
-    Juego8Puzzle juego;
-    juego.ejecutar();
+
+    InterfazGrafica app;
+    if (!app.inicializar()) {
+        cerr << "Error al inicializar Allegro 5." << endl;
+        return -1;
+    }
+
+    app.ejecutar();
+    app.liberar();
     return 0;
 }
